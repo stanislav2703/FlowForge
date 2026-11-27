@@ -1,0 +1,45 @@
+[project]
+name = "flowforge"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "aio-pika>=9.6,<10",
+  "alembic>=1.16,<2",
+  "argon2-cffi>=25,<26",
+  "asyncpg>=0.30,<1",
+  "cryptography>=46,<49",
+  "fastapi>=0.116,<1",
+  "httpx>=0.28,<1",
+  "jmespath>=1,<2",
+  "pydantic>=2.11,<3",
+  "sqlalchemy>=2.0,<2.1",
+  "structlog>=25,<27",
+  "uvicorn>=0.34,<1",
+]
+
+[dependency-groups]
+dev = ["ruff", "mypy", "pytest", "pytest-asyncio", "hypothesis", "testcontainers", "types-jmespath", "locust"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["integration: requires PostgreSQL and RabbitMQ"]
+

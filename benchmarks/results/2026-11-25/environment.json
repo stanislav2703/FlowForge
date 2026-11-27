@@ -1,0 +1,19 @@
+{
+  "host": "Windows-11-10.0.26200-SP0",
+  "host_cpus": 16,
+  "docker": {
+    "cores": 16,
+    "memory_bytes": 8210784256,
+    "version": "28.1.1"
+  },
+  "profiles": [
+    10,
+    50,
+    100
+  ],
+  "workers": [
+    1,
+    3
+  ],
+  "seconds": 20
+}

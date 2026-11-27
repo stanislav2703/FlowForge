@@ -1,0 +1,105 @@
+name: flowforge
+x-backend: &backend
+  image: flowforge-backend:local
+  pull_policy: never
+  environment:
+    DATABASE_URL: postgresql+asyncpg://flowforge:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres/flowforge
+    RABBITMQ_URL: amqp://flowforge:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq/
+    FLOWFORGE_KEY: ${FLOWFORGE_KEY:?Set FLOWFORGE_KEY}
+    FLOWFORGE_ORIGIN: ${FLOWFORGE_ORIGIN:-http://localhost:18080}
+    FLOWFORGE_UPSTREAMS: ${FLOWFORGE_UPSTREAMS:-}
+    FLOWFORGE_DEMO: ${FLOWFORGE_DEMO:-0}
+    DEMO_EMAIL: ${DEMO_EMAIL:-}
+    DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+    DEMO_WEBHOOK_TOKEN: ${DEMO_WEBHOOK_TOKEN:-}
+  networks: [internal]
+  restart: unless-stopped
+  stop_grace_period: 30s
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    rabbitmq:
+      condition: service_healthy
+
+services:
+  frontend:
+    build: ./frontend
+    ports: ["127.0.0.1:${FLOWFORGE_PORT:-18080}:8080"]
+    networks: [internal, public]
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+  api:
+    <<: *backend
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+  worker:
+    <<: *backend
+    networks: [internal, egress]
+    command: ["python", "-m", "app.processes", "worker"]
+  outbox-relay:
+    <<: *backend
+    command: ["python", "-m", "app.processes", "relay"]
+  recovery:
+    <<: *backend
+    command: ["python", "-m", "app.processes", "recovery"]
+  migrate:
+    <<: *backend
+    build: ./backend
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: flowforge
+      POSTGRES_USER: flowforge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes: [postgres:/var/lib/postgresql/data]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "flowforge", "-d", "flowforge"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: flowforge
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+    volumes: [rabbitmq:/var/lib/rabbitmq]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  demo-upstreams:
+    image: flowforge-backend:local
+    pull_policy: never
+    command: ["uvicorn", "app.demo_upstreams:app", "--host", "0.0.0.0", "--port", "8001", "--no-access-log"]
+    networks: [internal]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health')"]
+      interval: 10s
+      timeout: 3s
+
+networks:
+  internal:
+    internal: true
+  public:
+  egress:
+
+volumes:
+  postgres:
+  rabbitmq:
